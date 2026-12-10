@@ -22,16 +22,21 @@ public class Weapon : MonoBehaviour
     }
     private void FixedUpdate()
     {
+        if ( GetKey(KeyDown(KeyCode.Space)) )
+        {
+            Move();
+        }
+    }
+    void Move()
+    {
         if (isStopped) return;
         // 處理移動
-        Vector3 movement = moveDiraction.normalized *moveSpeed * Time.fixedDeltaTime;
+        Vector3 movement = moveDiraction.normalized * moveSpeed * Time.fixedDeltaTime;
         rb.MovePosition(movement);
-
         // 處理旋轉
-        Quaternion deltaRotation = Quaternion.Euler(rotateSpeed * Time.fixedDeltaTime); 
+        Quaternion deltaRotation = Quaternion.Euler(rotateSpeed * Time.fixedDeltaTime);
         rb.MoveRotation(rb.rotation * deltaRotation);
     }
-
     // 偵測碰撞
     void OnCollisionEnter(Collision collision) 
     {
