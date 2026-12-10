@@ -1,58 +1,79 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// 丟出去的斧頭：沿著指定方向飛，打中怪物就造成傷害並消失。
+/// 這支腳本只負責「飛」和「打」；什麼時候、從哪裡丟出去，由 AxeThrower 決定。
+/// </summary>
 public class Weapon : MonoBehaviour
 {
-    [Header("移動與旋轉設定")]
-    [Tooltip("前進速度")]
-    public float moveSpeed = 5f;
-    [Tooltip("每秒旋轉角度 (X, Y, Z 軸)")]
-    public Vector3 rotateSpeed = new Vector3(0f, 180f, 0f);
-    [Tooltip("移動方向 (預設為世界座標正前方)")]
-    public Vector3 moveDiraction = Vector3.forward;
+    [Header("攻擊")]
+    [Tooltip("每次打中造成的傷害")]
+    public int damage = 50;
 
-    private bool isStopped = false;
+    [Header("飛行")]
+    [Tooltip("飛行速度（每秒移動的距離，單位跟 ImageTarget 一樣；圖卡寬 100）")]
+    public float throwSpeed = 400f;
+    [Tooltip("每秒往前翻滾幾圈")]
+    public float spinTurnsPerSecond = 3f;
+    [Tooltip("沒打中的話，幾秒後自動消失")]
+    public float lifeTime = 3f;
+
     private Rigidbody rb;
+    private bool hasHit = false;
 
-    void Start()
+    void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
 
-    }
-    private void FixedUpdate()
-    {
-        if ( GetKey(KeyDown(KeyCode.Space)) )
+        // 斧頭模型本身沒有 Collider，沒有的話依模型大小自動加一個 BoxCollider，才打得到怪物
+        if (GetComponentInChildren<Collider>() == null)
         {
-            Move();
+            BoxCollider box = gameObject.AddComponent<BoxCollider>();
+            MeshFilter mf = GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null)
+            {
+                box.center = mf.sharedMesh.bounds.center;
+                box.size = mf.sharedMesh.bounds.size;
+            }
         }
     }
-    void Move()
+
+    /// <summary>由 AxeThrower 呼叫：往 direction 丟出去，並繞 spinAxis 翻滾。</summary>
+    public void Launch(Vector3 direction, Vector3 spinAxis)
     {
-        if (isStopped) return;
-        // 處理移動
-        Vector3 movement = moveDiraction.normalized * moveSpeed * Time.fixedDeltaTime;
-        rb.MovePosition(movement);
-        // 處理旋轉
-        Quaternion deltaRotation = Quaternion.Euler(rotateSpeed * Time.fixedDeltaTime);
-        rb.MoveRotation(rb.rotation * deltaRotation);
-    }
-    // 偵測碰撞
-    void OnCollisionEnter(Collision collision) 
-    {
-        StopMovement();
+        // 飛行完全由程式控制：不受重力影響
+        rb.isKinematic = false;
+        rb.useGravity = false;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; // 飛很快也不會直接穿過怪物
+
+        rb.velocity = direction.normalized * throwSpeed;
+        rb.maxAngularVelocity = 100f; // Unity 預設最多每秒轉約 1 圈，要先調高上限
+        rb.angularVelocity = spinAxis.normalized * spinTurnsPerSecond * 2f * Mathf.PI;
+
+        Destroy(gameObject, lifeTime); // 沒打中也不會一直留在場景裡
     }
 
-    // 若碰撞體勾選了 Is Trigger，則改由此觸發
+    void OnCollisionEnter(Collision collision)
+    {
+        HitEnemy(collision.collider);
+    }
+
+    // 斧頭或怪物的 Collider 勾了 Is Trigger 時改由這裡觸發
     void OnTriggerEnter(Collider other)
     {
-        StopMovement();
+        HitEnemy(other);
     }
-    void StopMovement()
+
+    void HitEnemy(Collider other)
     {
-        isStopped = true;
-        // 清除殘餘速度
-        rb.velocity = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
+        if (hasHit) return; // 一把斧頭只會造成一次傷害
+
+        Enemy enemy = other.GetComponentInParent<Enemy>();
+        if (enemy == null) return; // 撞到的不是怪物
+
+        hasHit = true;
+        enemy.TakeDamage(damage);
+        Destroy(gameObject);
     }
 }

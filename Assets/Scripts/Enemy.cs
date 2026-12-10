@@ -10,10 +10,10 @@ using Vuforia;
 public class Enemy : MonoBehaviour
 {
     [Header("敵人參數")]
-    [Tooltip("血量")]
+    [Tooltip("血量（被扣多少由武器的 Damage 決定）")]
     public int health = 100;
-    [Tooltip("每次被武器打中扣的血量")]
-    public int damagePerHit = 50;
+    [Tooltip("怪物身上沒有 Collider 時，自動依模型大小加一個 BoxCollider，斧頭才打得到")]
+    public bool autoAddCollider = true;
 
     [Header("出現（ImageTarget）")]
     [Tooltip("要偵測的 ImageTarget；留空會自動找父物件上的 ImageTarget")]
@@ -65,6 +65,7 @@ public class Enemy : MonoBehaviour
     void Awake()
     {
         renderers = GetComponentsInChildren<Renderer>(true);
+        if (autoAddCollider && GetComponentInChildren<Collider>(true) == null) AddColliderFromRenderers();
         colliders = GetComponentsInChildren<Collider>(true);
         animator = GetComponentInChildren<Animator>();
         startRotation = transform.localRotation;
@@ -171,29 +172,36 @@ public class Enemy : MonoBehaviour
         foreach (Collider c in colliders) c.enabled = visible && !isDead;
     }
 
-    void OnCollisionEnter(Collision collision)
+    // 把所有模型的範圍合成一個方塊，換算成怪物自己的本地座標，加上 BoxCollider
+    void AddColliderFromRenderers()
     {
-        if (IsWeapon(collision.collider)) GetHit();
+        if (renderers.Length == 0) return;
+
+        Bounds world = renderers[0].bounds;
+        foreach (Renderer r in renderers) world.Encapsulate(r.bounds);
+
+        Vector3 min = world.min, max = world.max;
+        Bounds local = new Bounds(transform.InverseTransformPoint(world.center), Vector3.zero);
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = new Vector3((i & 1) == 0 ? min.x : max.x,
+                                         (i & 2) == 0 ? min.y : max.y,
+                                         (i & 4) == 0 ? min.z : max.z);
+            local.Encapsulate(transform.InverseTransformPoint(corner));
+        }
+
+        BoxCollider box = gameObject.AddComponent<BoxCollider>();
+        box.center = local.center;
+        box.size = local.size;
     }
 
-    // 武器或怪物的 Collider 勾了 Is Trigger 時改由這裡觸發
-    void OnTriggerEnter(Collider other)
-    {
-        if (IsWeapon(other)) GetHit();
-    }
-
-    // 用 Weapon 元件判斷，不需要另外設定 Tag
-    bool IsWeapon(Collider other)
-    {
-        return other.GetComponentInParent<Weapon>() != null;
-    }
-
-    void GetHit()
+    /// <summary>被武器打中時由 Weapon 呼叫，扣掉 amount 點血量。</summary>
+    public void TakeDamage(int amount)
     {
         if (isDead) return;
 
         isGettingHit = true;
-        health -= damagePerHit;
+        health -= amount;
 
         if (hitFlash != null) StopCoroutine(hitFlash);
         hitFlash = StartCoroutine(HitFlash());
