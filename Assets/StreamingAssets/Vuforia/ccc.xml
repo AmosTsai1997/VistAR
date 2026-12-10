@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QCARConfig>
+  <Tracking>
+    <ImageTarget name="floo" size="100.000000 177.777771" />
+    <ImageTarget name="com" size="100.000000 177.777771" />
+    <ImageTarget name="Voli" size="100.000000 56.250000" />
+    <ImageTarget name="gemini_generated_image_bc4o3vbc4o3vbc4o" size="100.000000 177.777771" />
+  </Tracking>
+</QCARConfig>
